@@ -317,6 +317,146 @@ static void s_star(float cx, float cy, float r, uint16_t col)
               cy + q * SS[(i + 9) % 10], col);
 }
 
+/* ---------------------------------------------------------- animal friends --- */
+/* Little Croc's animals, drawn from ellipses and triangles around (cx, cy), about 44 * s across each way.
+ * sing: 0..1, how much the animal is singing (its mouth or beak opens, and it bobs). Placeholders, like the croc. */
+#define NANIMAL 9
+static void eyes(float dx, float y, float r, uint16_t white)
+{
+    if (white) {
+        s_ellipse(-dx, y, r * 1.7f, r * 1.7f, white);
+        s_ellipse(dx, y, r * 1.7f, r * 1.7f, white);
+    }
+    s_ellipse(-dx, y, r, r, K_INK);
+    s_ellipse(dx, y, r, r, K_INK);
+    s_ellipse(-dx + r * 0.35f, y - r * 0.35f, r * 0.35f, r * 0.35f, K_TOOTH);
+    s_ellipse(dx + r * 0.35f, y - r * 0.35f, r * 0.35f, r * 0.35f, K_TOOTH);
+}
+static void cheeks(float dx, float y) { s_ellipse(-dx, y, 5.0f, 3.0f, K_BLUSH); s_ellipse(dx, y, 5.0f, 3.0f, K_BLUSH); }
+static void animal_draw(int a, float cx, float cy, float s, float sing)
+{
+    float o = sing;                          /* mouth open */
+    m_push();
+    m_translate(cx, cy - 4.0f * s * sing);
+    m_scale(s, s);
+    switch (a) {
+    case 0: {                                /* birdie */
+        uint16_t b = RGB(110, 180, 245), bl = RGB(185, 222, 255), bk = RGB(255, 178, 60);
+        s_tri(-30.0f, 6.0f, -48.0f, -6.0f, -46.0f, 16.0f, b);              /* tail */
+        s_ellipse(0.0f, 6.0f, 34.0f, 28.0f, b);
+        s_ellipse(4.0f, 14.0f, 22.0f, 16.0f, bl);
+        s_ellipse(-10.0f, 8.0f, 14.0f, 9.0f, RGB(80, 150, 225));             /* wing */
+        s_tri(8.0f, -18.0f, 14.0f, -34.0f, 18.0f, -18.0f, b);                /* tuft */
+        eyes(12.0f, -6.0f, 3.5f, 0);
+        s_tri(30.0f, -3.0f - 3.0f * o, 46.0f, 0.0f, 30.0f, 0.0f, bk);        /* beak, opening */
+        s_tri(30.0f, 1.0f, 44.0f, 2.0f + 4.0f * o, 30.0f, 5.0f + 2.0f * o, bk);
+        cheeks(24.0f, 6.0f);
+        break;
+    }
+    case 1: {                                /* froggy */
+        uint16_t g = RGB(120, 205, 90), gl = RGB(205, 240, 150);
+        s_ellipse(0.0f, 10.0f, 40.0f, 26.0f, g);
+        s_ellipse(-18.0f, -16.0f, 12.0f, 12.0f, g);
+        s_ellipse(18.0f, -16.0f, 12.0f, 12.0f, g);
+        eyes(18.0f, -16.0f, 4.0f, K_TOOTH);
+        s_ellipse(0.0f, 20.0f, 26.0f, 12.0f, gl);
+        s_ellipse(0.0f, 6.0f + 3.0f * o, 18.0f, 2.0f + 7.0f * o, o > 0.05f ? K_MOUTH : RGB(60, 130, 50));
+        cheeks(28.0f, 4.0f);
+        break;
+    }
+    case 2: {                                /* kitty */
+        uint16_t c = RGB(250, 180, 100), cl = RGB(255, 230, 200);
+        s_tri(-34.0f, -6.0f, -30.0f, -42.0f, -6.0f, -22.0f, c);
+        s_tri(34.0f, -6.0f, 30.0f, -42.0f, 6.0f, -22.0f, c);
+        s_tri(-28.0f, -12.0f, -27.0f, -34.0f, -12.0f, -22.0f, K_MOUTH);
+        s_tri(28.0f, -12.0f, 27.0f, -34.0f, 12.0f, -22.0f, K_MOUTH);
+        s_ellipse(0.0f, 4.0f, 38.0f, 32.0f, c);
+        s_ellipse(0.0f, 16.0f, 16.0f, 12.0f, cl);
+        eyes(14.0f, -2.0f, 4.5f, 0);
+        s_tri(-4.0f, 9.0f, 4.0f, 9.0f, 0.0f, 13.0f, K_MOUTH);                 /* nose */
+        s_ellipse(0.0f, 18.0f + 2.0f * o, 4.0f + 3.0f * o, 1.0f + 5.0f * o, o > 0.05f ? K_MOUTH : c);
+        cheeks(24.0f, 12.0f);
+        break;
+    }
+    case 3: {                                /* puppy */
+        uint16_t p = RGB(214, 170, 120), pd = RGB(140, 95, 60), pl = RGB(245, 225, 195);
+        s_ellipse(0.0f, 2.0f, 34.0f, 32.0f, p);
+        m_push(); m_translate(-32.0f, 0.0f); m_rotate(0.3f + 0.3f * o); s_ellipse(0.0f, 8.0f, 9.0f, 22.0f, pd); m_pop();
+        m_push(); m_translate(32.0f, 0.0f); m_rotate(-0.3f - 0.3f * o); s_ellipse(0.0f, 8.0f, 9.0f, 22.0f, pd); m_pop();
+        s_ellipse(0.0f, 16.0f, 18.0f, 13.0f, pl);
+        eyes(13.0f, -6.0f, 4.5f, 0);
+        s_ellipse(0.0f, 8.0f, 6.0f, 4.5f, K_INK);
+        s_ellipse(0.0f, 21.0f + 2.0f * o, 6.0f, 1.0f + 6.0f * o, o > 0.05f ? K_MOUTH : pl);
+        cheeks(22.0f, 10.0f);
+        break;
+    }
+    case 4: {                                /* ducky */
+        uint16_t y = RGB(255, 220, 70), bk = RGB(255, 150, 40);
+        s_ellipse(-4.0f, 18.0f, 34.0f, 20.0f, y);
+        s_tri(-34.0f, 12.0f, -46.0f, 0.0f, -30.0f, 22.0f, y);
+        s_ellipse(8.0f, -10.0f, 22.0f, 21.0f, y);
+        s_ellipse(-10.0f, 18.0f, 14.0f, 8.0f, RGB(245, 195, 40));
+        eyes(6.0f, -14.0f, 3.5f, 0);
+        m_push(); m_translate(8.0f, -10.0f);
+        s_ellipse(22.0f, -1.0f - 2.0f * o, 13.0f, 4.0f, bk);
+        s_ellipse(21.0f, 5.0f + 2.0f * o, 11.0f, 3.5f, bk);
+        m_pop();
+        cheeks(16.0f, -4.0f);
+        break;
+    }
+    case 5: {                                /* owl */
+        uint16_t w = RGB(160, 120, 90), wl = RGB(230, 205, 170);
+        s_tri(-30.0f, -18.0f, -26.0f, -40.0f, -12.0f, -26.0f, w);
+        s_tri(30.0f, -18.0f, 26.0f, -40.0f, 12.0f, -26.0f, w);
+        s_ellipse(0.0f, 4.0f, 32.0f, 38.0f, w);
+        s_ellipse(0.0f, 18.0f, 20.0f, 20.0f, wl);
+        s_ellipse(-13.0f, -10.0f, 12.0f, 12.0f, K_TOOTH);
+        s_ellipse(13.0f, -10.0f, 12.0f, 12.0f, K_TOOTH);
+        eyes(13.0f, -10.0f, 6.0f - 3.0f * o, 0);                              /* hoo: the eyes close a little */
+        s_tri(-4.0f, 0.0f, 4.0f, 0.0f, 0.0f, 8.0f + 3.0f * o, RGB(255, 170, 50));
+        break;
+    }
+    case 6: {                                /* bumblebee */
+        uint16_t y = RGB(255, 210, 60);
+        s_ellipse(-10.0f, -22.0f, 14.0f, 10.0f, RGB(225, 245, 255));        /* wings, buzzing */
+        s_ellipse(10.0f, -24.0f - 4.0f * o, 14.0f, 10.0f, RGB(225, 245, 255));
+        s_ellipse(0.0f, 6.0f, 38.0f, 26.0f, y);
+        s_rrect(-16.0f, -16.0f, 8.0f, 44.0f, 4.0f, K_INK);
+        s_rrect(4.0f, -18.0f, 8.0f, 48.0f, 4.0f, K_INK);
+        s_tri(-38.0f, 6.0f, -48.0f, 6.0f, -38.0f, 12.0f, K_INK);
+        s_ellipse(28.0f, 2.0f, 13.0f, 13.0f, y);
+        m_push(); m_translate(28.0f, 0.0f); eyes(5.0f, -1.0f, 2.5f, 0); m_pop();
+        s_ellipse(32.0f, 9.0f, 3.0f, 1.0f + 3.0f * o, K_MOUTH);
+        break;
+    }
+    case 7: {                                /* mouse */
+        uint16_t m = RGB(185, 185, 200), ml = RGB(255, 190, 205);
+        s_ellipse(-24.0f, -22.0f, 16.0f, 16.0f, m);
+        s_ellipse(24.0f, -22.0f, 16.0f, 16.0f, m);
+        s_ellipse(-24.0f, -22.0f, 10.0f, 10.0f, ml);
+        s_ellipse(24.0f, -22.0f, 10.0f, 10.0f, ml);
+        s_ellipse(0.0f, 6.0f, 30.0f, 26.0f, m);
+        eyes(11.0f, 0.0f, 4.0f, 0);
+        s_ellipse(0.0f, 12.0f, 4.0f, 3.0f, K_MOUTH);
+        s_ellipse(0.0f, 20.0f + o, 3.0f + 2.0f * o, 1.0f + 4.0f * o, o > 0.05f ? K_MOUTH : m);
+        cheeks(20.0f, 12.0f);
+        break;
+    }
+    default: {                               /* bunny */
+        uint16_t w = RGB(250, 250, 250), wl = RGB(255, 200, 215);
+        m_push(); m_rotate(-0.15f - 0.15f * o); s_ellipse(-12.0f, -32.0f, 9.0f, 24.0f, w); s_ellipse(-12.0f, -30.0f, 5.0f, 17.0f, wl); m_pop();
+        m_push(); m_rotate(0.15f + 0.15f * o); s_ellipse(12.0f, -32.0f, 9.0f, 24.0f, w); s_ellipse(12.0f, -30.0f, 5.0f, 17.0f, wl); m_pop();
+        s_ellipse(0.0f, 8.0f, 30.0f, 27.0f, w);
+        eyes(11.0f, 2.0f, 4.0f, 0);
+        s_ellipse(0.0f, 13.0f, 3.5f, 2.5f, K_MOUTH);
+        s_rrect(-3.5f, 17.0f, 7.0f, 4.0f + 3.0f * o, 1.5f, K_TOOTH2);
+        cheeks(20.0f, 14.0f);
+        break;
+    }
+    }
+    m_pop();
+}
+
 /* a feather with its tip at (x, y), the rest of it off at angle r (0: straight up from the tip) */
 static void feather(float x, float y, float r)
 {

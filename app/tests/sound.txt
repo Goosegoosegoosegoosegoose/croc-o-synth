@@ -3,6 +3,11 @@
 wait 3000
 tap HOME
 wait 100
+# Big Croc mode: a grown-up holds GLO for three seconds (a new FM-1 starts in Little Croc mode)
+press GLO
+wait 3100
+release GLO
+expect big 1
 tap EDIT
 wav round.wav
 key 7 down

@@ -4,7 +4,22 @@ Every firmware build, newest first: what changed, what was checked, and what hap
 
 All of these are development builds, so the FM-1 reports the same identity for each (`FM-1_5800`). The commit is what tells them apart.
 
-Builds 1 to 8 are dated 2026-11-15; builds 9 to 13 are 2026-11-16.
+Builds 1 to 8 are dated 2026-11-15; builds 9 to 13 are 2026-11-16; build 14 is 2026-12-05.
+
+## Build 14: Little Croc mode and the animals
+
+- Commit: the one that adds this entry. Download: double-click `update-croc.bat`, or the **latest** release.
+- **Added, two modes:** Little Croc mode (for her, and what every FM-1 starts in after this update) and Big Croc mode (everything before, for grown-ups). Little Croc to Big Croc: hold GLO for three seconds. Back: GLO, then KNOB 1 to the left.
+- **Little Croc mode:**
+  - HOME shows an animal friend, big, with the croc beside it; it sings and bobs while a note plays. Dots under it show which of the nine it is, with no reading needed.
+  - KNOB 1 or PRESETS picks the animal: birdie, froggy, kitty, puppy, ducky, owl, bumblebee, mouse, bunny. Each has its own sound.
+  - SEQ goes straight to the croc songs (KNOB 1 picks one), PLAY sings them, OCT- and OCT+ change the size until the next animal is picked
+  - only HOME, SEQ, PLAY, OCT- and OCT+ are lit and do anything. The challenges are not checked in this mode.
+- **Sound engine, added:** a pitch swoop at the start of each note (chirp, -12 to +12 semitones, 20 ms to 1.2 s), a filter envelope (how far the jaws snap open on each note and how slowly they shut; one envelope for all four voices, restarted by each new note), and resonance. The animals are mostly made of these. Big Croc's sounds have them all at zero and sound as before; its pages do not show them yet (build 15).
+- **Saved:** the mode and the animal, in two spare bytes. Her croc's name, My Croc, stars and pads are kept.
+- **Checked:** simulator checks pass, with a new script for Little Croc mode; the older scripts now start by holding GLO, as a grown-up would. Screens looked at. Each animal recorded and measured: the swoops do what they should (the bunny starts an octave low and slides up in about a tenth of a second; the kitty and owl scoop up slowly), levels like the croc's.
+- **Not checked:** what the animals sound like to a person. They were tuned by measurement, not by ear, so some may not sound like their animal: say which.
+- **On the FM-1:** not installed yet.
 
 ## Web app (no new firmware build)
 

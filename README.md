@@ -17,7 +17,12 @@ Open `prototype/index.html` in a browser. Tap the screen to wake the croc.
 - Hold HOME to say bye bye. Hold GLO to name the croc.
 - On a computer, the keys A to ; play notes.
 
-## Lessons
+## Two modes
+
+- **Little Croc mode** (a new FM-1 starts in it) is for a young child. HOME shows an animal friend, and KNOB 1 or the PRESETS knob picks one of nine: birdie, froggy, kitty, puppy, ducky, owl, bumblebee, mouse, bunny. The keys play it in that animal's voice. SEQ has the croc songs, PLAY sings them, OCT- and OCT+ make the animal bigger or smaller. The other buttons stay dark.
+- **Big Croc mode** is for grown-ups learning synthesis: every lesson below. Hold **GLO for three seconds** in Little Croc mode to get there; on the grown-ups page (GLO), turn **KNOB 1 to the left** to go back.
+
+## Lessons (Big Croc mode)
 
 | Control | Lesson | Synth idea |
 | --- | --- | --- |
@@ -65,6 +70,9 @@ The same firmware code, compiled for the browser, with a drawn FM-1 to click and
 It is rebuilt from `main` on every build (the `web` job in `.github/workflows/build.yml`, published to the `gh-pages` branch). The page and the emulator around the firmware are fm1-base's (MPL-2.0). What it saves stays in that browser. `prototype/index.html` is the older hand-written prototype and is behind.
 
 ## Not built yet
+
+- Big Croc mode with standard synth names (build 15)
+- Little Croc's easy one-knob lessons and follow-the-lights songs (build 16)
 
 - Saving the recorded tune (it lasts until the power goes off)
 - Final croc and background art (the current drawing is a placeholder)

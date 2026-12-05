@@ -21,7 +21,13 @@ typedef struct {
     int8_t echo;                         /* 0..6: how many times the swamp answers */
     int8_t echo_far;                     /* 0..4: how far away the echo is (its delay) */
     int8_t cave;                         /* 0..6: how big the cave is (reverb) */
-    int8_t rsv[6];                       /* room for more, so the saved record keeps its size */
+    int8_t chirp;                        /* -12..12: semitones the note starts away from itself and slides in from
+                                          * (the birdie's chirp, the bunny's boing; 0 none): the pitch envelope */
+    int8_t chirp_t;                      /* 0..10: how long that slide takes */
+    int8_t reso;                         /* 0..10: how much the jaws ring (the filter's resonance) */
+    int8_t fenv;                         /* 0..10: how far the jaws snap open on each note (filter envelope) */
+    int8_t fdec;                         /* 0..10: how slowly they shut again (its decay) */
+    int8_t rsv[1];                       /* room for more, so the saved record keeps its size */
 } sound_t;
 static sound_t snd;
 
@@ -31,6 +37,7 @@ typedef struct {
     volatile uint32_t trig;              /* counts the note-ons: the interrupt restarts the envelope on a new one */
     uint32_t seen, age;
     float ph[NROW], env;
+    float chirp;                         /* 1 at a new note, falling to 0: how far into the pitch slide */
     uint8_t stage;                       /* 0 idle, 1 open, 2 relax and hold, 3 close */
 } voice_t;
 static voice_t vv[NV];
@@ -600,6 +607,7 @@ static const float WAG_VOL[5] = {0.2f, 0.35f, 0.5f, 0.7f, 0.9f};            /* h
 static const float WAG_PITCH[5] = {8.0f, 18.0f, 35.0f, 60.0f, 100.0f};      /* cents each way */
 static const float WAG_JAWS[5] = {200.0f, 500.0f, 900.0f, 1500.0f, 2400.0f};
 static int8_t rows_prev = 1;
+static float fenv_lvl;                   /* the filter envelope: 1 at each new note, falling to 0 (one for all voices) */
 static uint8_t mix_init;
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
@@ -614,7 +622,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float kr = 3.0f / ((0.05f + (float)s.rel / 10.0f * 1.5f) * SRATE);
     float sus = (float)s.sus / 10.0f;
     float fc = 200.0f * fm_powf(40.0f, (float)s.jaws / 12.0f);        /* 200 Hz closed .. 8 kHz wide open */
-    float g, k = 0.5f, a1, a2, a3, inv_n, norm0, norm1;
+    float g, k = 0.5f - (float)s.reso * 0.042f, a1, a2, a3, inv_n, norm0, norm1;   /* k: less is more ringing */
+    float ch_t = 0.02f + (float)(s.chirp_t * s.chirp_t) * 0.012f;      /* 20 ms .. 1.2 s */
+    float ch_k = fm_exp2f(-5.77f * (float)(n > APP_BLOCK ? APP_BLOCK : n) / (ch_t * SRATE));   /* gone (e^-4) by then */
+    float fd_t = 0.04f + (float)(s.fdec * s.fdec) * 0.02f;             /* 40 ms .. 2 s */
+    float fe0, fe1, fe_oct = (float)s.fenv * 0.5f;                     /* up to five octaves open */
     float hg = fm_tanf(3.14159265f * (phones_in ? 30.0f : 170.0f) / SRATE), hk = 1.414f;   /* below this the speaker only rattles */
     float h1 = 1.0f / (1.0f + hg * (hg + hk)), h2 = hg * h1, h3 = hg * h2;
     float rg0[NROW], rg1[NROW], ww0[3], ww1[3];
@@ -662,16 +674,19 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     am1 = s.wag && s.wag_to == 1 ? 1.0f - WAG_VOL[s.wag_size] * (0.5f + 0.5f * lfo1) : 1.0f;
     jw_cents = s.wag && s.wag_to == 2 ? WAG_JAWS[s.wag_size] : 0.0f;
     g = a1 = a2 = a3 = 0.0f;
+    fe0 = fenv_lvl;
     for (i = 0; i < n; i++)
         mixbuf[i] = 0.0f;
     for (v = 0; v < NV; v++) {
         voice_t *vc = &vv[v];
-        float inc[NROW], base, bend, env = vc->env;
+        float inc[NROW], base, bend, env = vc->env, cm0, cm1;
         uint32_t trig = vc->trig;
         uint8_t stage = vc->stage, gate = vc->gate;
         if (trig != vc->seen) {
             vc->seen = trig;
             stage = 1;
+            vc->chirp = 1.0f;
+            fenv_lvl = 1.0f;
             if (env < 0.02f)                 /* a note from silence starts its rows together, the same every time */
                 for (j = 0; j < NROW; j++)
                     vc->ph[j] = 0.0f;
@@ -684,6 +699,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
          * small F5..G7, croc F4..G6, big F3..G5 */
         base = 440.0f * fm_exp2f((float)(vc->note - 69) / 12.0f + 1.0f - (float)s.size) / SRATE;
         bend = fm_clampf(0.14f * fm_powf(350.0f / (base * SRATE), 0.75f), 0.14f, 0.6f);   /* lower notes, more harmonics */
+        cm0 = s.chirp ? fm_exp2f((float)s.chirp * vc->chirp / 12.0f) : 1.0f;
+        vc->chirp *= ch_k;
+        if (vc->chirp < 0.0005f)
+            vc->chirp = 0.0f;
+        cm1 = s.chirp ? fm_exp2f((float)s.chirp * vc->chirp / 12.0f) : 1.0f;
         for (j = 0; j < NROW; j++) {
             float cents;
             if (!act[j])
@@ -711,7 +731,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 float ph, w = 0.0f;
                 if (!act[j])
                     continue;
-                ph = vc->ph[j] + inc[j] * (pm0 + (pm1 - pm0) * f);
+                ph = vc->ph[j] + fm_minf(0.45f, inc[j] * (pm0 + (pm1 - pm0) * f) * (cm0 + (cm1 - cm0) * f));
                 if (ph >= 1.0f)
                     ph -= 1.0f;
                 vc->ph[j] = ph;
@@ -742,6 +762,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         wave_w[kk] = ww1[kk];
     norm_now = norm1;
     rows_prev = s.rows;
+    fenv_lvl *= fm_exp2f(-5.77f * (float)n / (fd_t * SRATE));
+    if (fenv_lvl < 0.0005f)
+        fenv_lvl = 0.0f;
+    fe1 = fenv_lvl;
     lfo_prev = lfo1;
     pm_prev = pm1;
     am_prev = am1;
@@ -749,7 +773,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         float v0 = mixbuf[i] * (am0 + (am1 - am0) * (float)i * inv_n), v1, v2, v3, out, av;
         if ((i & 31u) == 0u) {               /* the filter's setting, every 32 frames: a wobbling jaw has no steps */
             float lf = lfo0 + (lfo1 - lfo0) * (float)i * inv_n;
-            float fw = fm_clampf(fc_now * fm_exp2f(lf * jw_cents / 1200.0f), 60.0f, 12000.0f);
+            float fe = fe0 + (fe1 - fe0) * (float)i * inv_n;
+            float fw = fm_clampf(fc_now * fm_exp2f(lf * jw_cents / 1200.0f + fe * fe_oct), 60.0f, 12000.0f);
             g = fm_tanf(3.14159265f * fw / SRATE);
             a1 = 1.0f / (1.0f + g * (g + k));
             a2 = g * a1;

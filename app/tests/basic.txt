@@ -27,6 +27,16 @@ expect name2 71
 expect name3 0
 wait 200
 shot home.png
+expect big 0
+expect page 0
+# Big Croc mode: a grown-up holds GLO for three seconds (a new FM-1 starts in Little Croc mode)
+press GLO
+wait 3100
+release GLO
+expect big 1
+tap HOME
+wait 100
+shot home-big.png
 # a key plays, and stops
 key 7 down
 wait 100

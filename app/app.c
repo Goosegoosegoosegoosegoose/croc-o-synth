@@ -15,7 +15,7 @@
 #include "platglue.c"
 #include "draw.c"
 
-#define CROC_BUILD "BUILD 13"             /* on the greeting: which build is in this FM-1 (CHANGELOG.md) */
+#define CROC_BUILD "BUILD 14"             /* on the greeting: which build is in this FM-1 (CHANGELOG.md) */
 
 /* --------------------------------------------------------------- settings --- */
 #define NAME_LEN 8
@@ -36,7 +36,9 @@ typedef struct {
     uint8_t star_lo, star_hi;            /* the stars won, a bit a challenge (SAVE) */
     uint8_t chal;                        /* the challenge she has picked */
     uint8_t song;                        /* 0: the lily pads play her own notes. 1..NSONG: one of the croc's songs */
-    uint8_t rsv[10];                     /* room for more: take from here, so the record keeps its size */
+    uint8_t big;                         /* 0 Little Croc mode (hers: the animals, easy), 1 Big Croc mode (every lesson) */
+    uint8_t animal;                      /* Little Croc's animal friend, 0..NANIMAL-1 */
+    uint8_t rsv[8];                     /* room for more: take from here, so the record keeps its size */
 } settings_t;
 /* older records, read once and carried over, so an update keeps the croc's name and her sound */
 #define SET_MAGIC_V3 0x43524F33u         /* "CRO3": build 7 */
@@ -57,18 +59,37 @@ typedef struct {
 } settings_v2_t;
 static settings_t set;
 static uint32_t dirty_at;                /* something changed at this time and is not saved yet (0: saved) */
+static sound_t sound_now(void);
 
 static const char *const PRESET_NAME[NPRESET] = {"BABY CROC", "SWAMP BASS", "CHOMPER", "SLEEPY YAWN", "WIGGLE TAIL"};
 /*                                      teeth rows crook size jaws  atk dec sus rel  wag size to  echo far cave */
-static const sound_t PRESET[NPRESET] = {{0, 1, 2, -1, 9, 0, 4, 7, 2, 0, 2, 0, 1, 2, 1, {0}},
-                                        {2, 2, 1, 1, 4, 0, 5, 6, 2, 0, 2, 0, 0, 2, 0, {0}},
-                                        {1, 1, 2, 0, 10, 0, 2, 2, 1, 0, 2, 0, 2, 1, 0, {0}},
-                                        {0, 3, 2, 0, 5, 8, 5, 8, 8, 2, 1, 0, 3, 3, 4, {0}},
-                                        {1, 1, 2, -1, 7, 1, 4, 7, 3, 6, 3, 2, 2, 2, 1, {0}}};
+static const sound_t PRESET[NPRESET] = {{0, 1, 2, -1, 9, 0, 4, 7, 2, 0, 2, 0, 1, 2, 1, 0, 0, 0, 0, 0, {0}},
+                                        {2, 2, 1, 1, 4, 0, 5, 6, 2, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, {0}},
+                                        {1, 1, 2, 0, 10, 0, 2, 2, 1, 0, 2, 0, 2, 1, 0, 0, 0, 0, 0, 0, {0}},
+                                        {0, 3, 2, 0, 5, 8, 5, 8, 8, 2, 1, 0, 3, 3, 4, 0, 0, 0, 0, 0, {0}},
+                                        {1, 1, 2, -1, 7, 1, 4, 7, 3, 6, 3, 2, 2, 2, 1, 0, 0, 0, 0, 0, {0}}};
+
+/* Little Croc's animals: each a sound made from the same parts as the croc's, with the pitch swoop (chirp), the jaws
+ * snapping open on each note (fenv) and ringing (reso) doing most of the animal */
+static const char *const ANIMAL_NAME[NANIMAL] = {"BIRDIE", "FROGGY", "KITTY", "PUPPY", "DUCKY", "OWL", "BUMBLEBEE", "MOUSE", "BUNNY"};
+/*                                     teeth rows crook size jaws  atk dec sus rel  wag size to  echo far cave
+ *                                     chirp chirp_t reso fenv fdec */
+static const sound_t ANIMAL[NANIMAL] = {
+    {0, 1, 0, -1, 12, 0, 3, 5, 2, 8, 1, 0, 1, 0, 2, -5, 2, 0, 0, 0, {0}},     /* birdie: a quick chirp up, a trill */
+    {2, 1, 0, 0, 3, 0, 4, 3, 2, 8, 4, 1, 0, 2, 1, 3, 2, 6, 5, 3, {0}},       /* froggy: a croak (the belly wobbles fast) */
+    {1, 1, 0, 0, 2, 2, 5, 4, 4, 0, 0, 0, 0, 2, 1, -3, 5, 6, 7, 6, {0}},      /* kitty: mee-ow (the jaws open, then shut slowly) */
+    {1, 2, 1, 0, 2, 0, 4, 0, 1, 0, 0, 0, 0, 2, 1, 5, 2, 3, 8, 2, {0}},       /* puppy: a short woof */
+    {2, 1, 0, 0, 4, 0, 3, 4, 1, 0, 0, 0, 0, 2, 0, -2, 1, 7, 3, 3, {0}},      /* ducky: a ringing, nasal quack */
+    {0, 1, 0, 0, 6, 4, 5, 7, 5, 3, 1, 0, 2, 3, 4, -4, 4, 0, 0, 0, {0}},      /* owl: a soft hoo that scoops up, in the woods */
+    {1, 2, 2, 0, 5, 1, 5, 8, 3, 7, 2, 0, 0, 2, 1, 0, 0, 2, 2, 5, {0}},       /* bumblebee: a buzz */
+    {0, 1, 0, -1, 12, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0, -7, 1, 0, 0, 0, {0}},    /* mouse: a tiny squeak */
+    {0, 1, 0, -1, 9, 0, 4, 2, 3, 0, 0, 0, 3, 1, 1, -12, 3, 0, 0, 0, {0}},    /* bunny: boing, and hop hop hop */
+};
 
 static int sound_ok(const sound_t *s)
 {
-    return s->teeth >= 0 && s->teeth <= 2 && s->rows >= 1 && s->rows <= 3 && s->crook >= 0 && s->crook <= 4 &&
+    return s->chirp >= -12 && s->chirp <= 12 && s->chirp_t >= 0 && s->chirp_t <= 10 && s->reso >= 0 && s->reso <= 10 &&
+           s->fenv >= 0 && s->fenv <= 10 && s->fdec >= 0 && s->fdec <= 10 && s->teeth >= 0 && s->teeth <= 2 && s->rows >= 1 && s->rows <= 3 && s->crook >= 0 && s->crook <= 4 &&
            s->size >= -1 && s->size <= 1 && s->jaws >= 0 && s->jaws <= 12 && s->atk >= 0 && s->atk <= 10 &&
            s->dec >= 0 && s->dec <= 10 && s->sus >= 0 && s->sus <= 10 && s->rel >= 0 && s->rel <= 10 &&
            s->wag >= 0 && s->wag <= 8 && s->wag_size >= 0 && s->wag_size <= 4 && s->wag_to >= 0 && s->wag_to <= 2 &&
@@ -233,13 +254,17 @@ void app_init(void)
         set.chal = 0;
     if (set.song > NSONG)
         set.song = 0;
+    if (set.big > 1)
+        set.big = 0;
+    if (set.animal >= NANIMAL)
+        set.animal = 0;
     set.magic = SET_MAGIC;
     if (old)
         dirty_at = 1u;                       /* saved again in the new form */
     seq_from_settings();
     crocmem.rate = 1;                        /* sung back at the speed it was played, again and again */
     crocmem.again = 1;
-    snd = set.preset < NPRESET ? PRESET[set.preset] : set.mine;
+    snd = sound_now();
 }
 
 /* --------------------------------------------------------------------- UI --- */
@@ -266,6 +291,8 @@ static struct {
     uint8_t play_red;                    /* PLAY's red light, not its green one: the croc is listening */
 } ui;
 
+/* Little Croc mode: the buttons that do something there (the rest stay dark) */
+#define LITTLE_BTNS (1u << B_HOME | 1u << B_SEQ | 1u << B_PLAY | 1u << B_OCTDN | 1u << B_OCTUP)
 static const char *const SOON_NAME[NB] = {"", "", "", "", "", "", "", "SAVE", "",
                                           "", "", "", "", ""};
 
@@ -281,7 +308,7 @@ static int32_t key_to_note(uint32_t k) { return 53 + (int32_t)k; }
  * home notes half lit, its other notes glowing. The scale's lights stay on whatever page is up. */
 static void swamp_lights(uint32_t buttons, uint32_t keys)
 {
-    uint32_t play = 1u << B_PLAY, all = (1u << NB) - 1u, b = buttons & all, dim = all & ~b, k, sc = 0, home = 0;
+    uint32_t play = 1u << B_PLAY, all = set.big ? (1u << NB) - 1u : LITTLE_BTNS, b = buttons & all, dim = all & ~b, k, sc = 0, home = 0;
     for (k = 0; k < NKEYS && set.scale; k++) {
         if ((53 + k - set.scale_home) % 12u == 0)
             home |= 1u << k;
@@ -314,9 +341,17 @@ static void text_join(char *d, const char *a, const char *b, const char *c)
 }
 
 static void touched(void) { dirty_at = plat_ms() | 1u; }
-/* she changed the sound herself: it becomes My Croc */
+/* the sound the mode and the pick call for: Little Croc's animal; or a ready-made sound or My Croc */
+static sound_t sound_now(void)
+{
+    return !set.big ? ANIMAL[set.animal] : set.preset < NPRESET ? PRESET[set.preset] : set.mine;
+}
+/* the sound was changed by hand: in Big Croc it becomes My Croc; Little Croc's animal changes only until the next
+ * animal is picked (nothing saved) */
 static void changed(void)
 {
+    if (!set.big)
+        return;
     set.mine = snd;
     set.preset = NPRESET;
     touched();
@@ -352,6 +387,17 @@ static void go_page(int p)
 {
     ui.page = (uint8_t)p;
     ui.focus = F_NONE;
+}
+
+/* Little Croc mode: the buttons that do something there (the rest stay dark), and going between the modes */
+static void pick_mode(int big)
+{
+    set.big = (uint8_t)big;
+    snd = sound_now();
+    notes_off();
+    seq.playing = 0;
+    go_page(big ? PG_GLO : PG_HOME);
+    touched();
 }
 
 static void seq_changed(void)                /* a pad, the pad count, the hop or the speed changed: to the clock, and kept */
@@ -464,6 +510,11 @@ static void input(void)
     for (k = 0; k < NB; k++) {
         if (!(btn_dn >> k & 1u))
             continue;
+        if (!set.big && !(LITTLE_BTNS >> k & 1u)) {   /* Little Croc: GLO only when held (for a grown-up) */
+            if (k == B_GLO)
+                ui.glo_t = now | 1u;
+            continue;
+        }
         ui.ov = OV_NONE;
         if (k == B_OCTDN || k == B_OCTUP) {  /* OCT- : a bigger croc, lower notes */
             step(&snd.size, k == B_OCTDN ? 1 : -1, -1, 1);
@@ -480,7 +531,12 @@ static void input(void)
         } else if (k == B_FX) {
             go_page(PG_FX);
         } else if (k == B_SEQ) {
-            if (ui.page == PG_SEQ) {         /* SEQ again: her own pads, or the croc's songs */
+            if (!set.big) {                  /* Little Croc: only the songs */
+                if (!set.song) {
+                    set.song = ui.song_last ? ui.song_last : 1;
+                    seq_changed();
+                }
+            } else if (ui.page == PG_SEQ) {  /* SEQ again: her own pads, or the croc's songs */
                 if (set.song)
                     ui.song_last = set.song;
                 set.song = set.song ? 0 : ui.song_last ? ui.song_last : 1;
@@ -537,9 +593,14 @@ static void input(void)
             touched();
         }
     }
-    if (ui.glo_t) {                          /* GLO held: name the croc */
+    if (ui.glo_t) {                          /* GLO held: name the croc; in Little Croc, three seconds: Big Croc */
         if (!(btn >> B_GLO & 1u)) {
             ui.glo_t = 0;
+        } else if (!set.big) {
+            if (now - ui.glo_t >= 3000u) {
+                ui.glo_t = 0;
+                pick_mode(1);
+            }
         } else if (now - ui.glo_t >= 900u) {
             naming_start();
         }
@@ -557,7 +618,16 @@ static void input(void)
             }
             overlay(OV_TEMPO);
         }
-        if (e[EN_PRESET]) {                  /* the ready-made sounds, then My Croc */
+        if (e[EN_PRESET] && !set.big) {      /* Little Croc: the animals */
+            int32_t p = clamp((int32_t)set.animal + e[EN_PRESET], 0, NANIMAL - 1);
+            if (p != set.animal) {
+                set.animal = (uint8_t)p;
+                touched();
+            }
+            snd = sound_now();
+            go_page(PG_HOME);
+            ui.ov = OV_NONE;
+        } else if (e[EN_PRESET]) {           /* the ready-made sounds, then My Croc */
             int32_t p = clamp((int32_t)set.preset + e[EN_PRESET], 0, NPRESET);
             if (p != set.preset) {
                 set.preset = (uint8_t)p;
@@ -572,7 +642,29 @@ static void input(void)
             int used = 1;
             if (!d)
                 continue;
-            if (ui.page == PG_HOME) {
+            if (!set.big) {                  /* Little Croc: KNOB 1 the animal (or the song); the rest nothing yet */
+                if (k == 0 && ui.page == PG_HOME) {
+                    int32_t p = clamp((int32_t)set.animal + d, 0, NANIMAL - 1);
+                    if (p != set.animal) {
+                        set.animal = (uint8_t)p;
+                        touched();
+                    }
+                    snd = sound_now();
+                } else if (k == 0 && ui.page == PG_SEQ) {
+                    int32_t ns = clamp((int32_t)set.song + d, 1, NSONG);
+                    if (ns != set.song) {
+                        set.song = (uint8_t)ns;
+                        seq_changed();
+                    }
+                } else {
+                    used = 0;
+                }
+            } else if (ui.page == PG_GLO) {  /* grown-ups: KNOB 1 to Little Croc */
+                if (k == 0 && d < 0)
+                    pick_mode(0);
+                else
+                    used = 0;
+            } else if (ui.page == PG_HOME) {
                 if (k == 0) {
                     step(&snd.teeth, d, 0, 2);
                 } else if (k == 1) {         /* snap or yawn: open and close together */
@@ -975,6 +1067,32 @@ static void picture_star(float t)
     strip(KN, ui.focus);
 }
 
+/* Little Croc's home: the animal friend, big, singing when a note sounds, with the croc beside it; dots show which
+ * animal of the row it is */
+static void picture_pet(float t)
+{
+    static const char *const KN[4] = {"ANIMAL", 0, 0, 0};
+    float sing = 0.0f;
+    croc_t c;
+    int i;
+    if (ui.keys || seq_sounding >= 0 || crochop_sounding >= 0)
+        sing = 0.55f + 0.45f * fm_sinf(t * 14.0f);
+    scene(166);
+    t_center(120, 6, ANIMAL_NAME[set.animal], K_INK, 228, 2);
+    m_reset();
+    croc_look(&c);
+    c.jaw = 0.25f + 0.5f * sing;
+    c.tail = fm_sinf(t * 3.0f) * 0.3f;
+    croc_draw(172.0f, 168.0f, 0.42f, &c);
+    m_reset();
+    animal_draw(set.animal, 84.0f, 110.0f + 2.0f * fm_sinf(t * 2.0f), 1.25f, sing);
+    m_reset();
+    for (i = 0; i < NANIMAL; i++)            /* which one of the row: no reading needed */
+        s_ellipse(120.0f + ((float)i - (float)(NANIMAL - 1) * 0.5f) * 16.0f, 193.0f, i == set.animal ? 6.0f : 4.0f,
+                  i == set.animal ? 6.0f : 4.0f, i == set.animal ? K_SUN : K_FOAM);
+    strip(KN, ui.focus);
+}
+
 /* croc remembers: the croc listening or singing, and the tune as dots (left to right in time, higher notes higher) */
 static void picture_mem(float t)
 {
@@ -1240,6 +1358,10 @@ static void picture(float t)
         t_center(120, 184, snd.jaws < 4 ? "CLOSED: MUFFLED" : snd.jaws < 9 ? "HALF OPEN" : "WIDE OPEN: BRIGHT", K_CREAM, 200, 0);
         return;
     }
+    if (ui.page == PG_HOME && !set.big) {
+        picture_pet(t);
+        return;
+    }
     if (ui.page == PG_HOME) {
         static const char *const KN[4] = {"TEETH", "SNAP", "WAG", "ECHO"};
         float s = SIZE_S[snd.size + 1] * 0.93f, w = wag_now(t);
@@ -1451,12 +1573,14 @@ static void picture(float t)
     if (ui.page == PG_GLO) {
         scene(150);
         t_center(120, 8, "GROWN-UPS", K_INK, 228, 2);
+        t_small(120, 40, "BIG CROC MODE", K_CROCD);
         c.jaw = 0.1f;
         croc_mid(140.0f, 0.85f, &c);
         label_box();
-        t_small(120, 173, "HOLD GLO: NAME THE CROC", K_CREAM);
-        t_small(120, 186, "HOLD HOME: BYE BYE", K_CREAM);
-        t_small(120, 199, "HOLD SAVE: GIVE THE STARS BACK", K_CREAM);
+        t_small(120, 169, "KNOB 1 LEFT: LITTLE CROC MODE", K_SUN);
+        t_small(120, 181, "HOLD GLO: NAME THE CROC", K_CREAM);
+        t_small(120, 193, "HOLD HOME: BYE BYE", K_CREAM);
+        t_small(120, 205, "HOLD SAVE: GIVE THE STARS BACK", K_CREAM);
         return;
     }
     scene(150);                              /* a lesson still to come */
@@ -1508,7 +1632,7 @@ void app_frame(void)
         ui.ov = OV_NONE;
     if (ui.star_until && now >= ui.star_until)
         ui.star_until = 0;
-    if (ui.mode == M_PLAY && !(stars_won() >> set.chal & 1u)) {   /* the picked challenge, wherever she is */
+    if (ui.mode == M_PLAY && set.big && !(stars_won() >> set.chal & 1u)) {   /* the picked challenge, wherever she is */
         if (!chal_done(set.chal)) {
             ui.chal_armed = 1;
         } else if (ui.chal_armed) {          /* not done, and now done: a star */
@@ -1562,6 +1686,14 @@ int app_expect(const char *what, int *got)
         *got = seq.playing;
     else if (!strcmp(what, "step"))
         *got = seq_step;
+    else if (!strcmp(what, "big"))
+        *got = set.big;
+    else if (!strcmp(what, "animal"))
+        *got = set.animal;
+    else if (!strcmp(what, "chirp"))
+        *got = snd.chirp;
+    else if (!strcmp(what, "reso"))
+        *got = snd.reso;
     else if (!strcmp(what, "song"))
         *got = set.song;
     else if (!strcmp(what, "sounding"))          /* the key the pads or the song are playing now, -1 none */

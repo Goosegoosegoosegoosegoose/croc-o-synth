@@ -4,6 +4,11 @@
 wait 3000
 tap HOME
 wait 100
+# Big Croc mode: a grown-up holds GLO for three seconds (a new FM-1 starts in Little Croc mode)
+press GLO
+wait 3100
+release GLO
+expect big 1
 # echo and cave off, so the recordings are the notes alone
 tap FX
 turn K1 -9
@@ -98,10 +103,11 @@ expect arpn 1
 tap PLAY
 # kept across a power cycle (the way and keep; not the held keys). The kept handful is still hopping, so the save
 # waits for its quarter of a minute
+# (one save already: Big Croc mode, at the start)
 wait 3600
-expect store_writes 0
+expect store_writes 1
 wait 12500
-expect store_writes >0
+expect store_writes >1
 reboot
 wait 3200
 expect arp 3

@@ -1,0 +1,143 @@
+# Little Croc mode (a new FM-1 starts in it): the animals, the songs, the buttons that stay dark, and the way to Big
+# Croc mode and back. app/build/host/crocosynth_host app/tests/animals.txt app/build/host
+# pages: 0 home (the animal), 5 grown-ups, 7 songs
+wait 3000
+tap HOME
+wait 100
+expect big 0
+expect page 0
+expect animal 0
+wait 100
+shot animal-0.png
+wav birdie.wav
+key 12 down
+wait 400
+expect voices 1
+shot animal-sing.png
+key 12 up
+wait 600
+wavstop
+turn K1 1
+expect animal 1
+wav froggy.wav
+key 12 down
+wait 500
+key 12 up
+wait 600
+wavstop
+shot animal-1.png
+turn K1 1
+wav kitty.wav
+key 12 down
+wait 700
+key 12 up
+wait 800
+wavstop
+shot animal-2.png
+turn PRESET 1
+expect animal 3
+wav puppy.wav
+key 12 down
+wait 400
+key 12 up
+wait 600
+wavstop
+shot animal-3.png
+turn PRESET 1
+wav ducky.wav
+key 12 down
+wait 400
+key 12 up
+wait 600
+wavstop
+shot animal-4.png
+turn K1 1
+wav owl.wav
+key 12 down
+wait 900
+key 12 up
+wait 900
+wavstop
+shot animal-5.png
+turn K1 1
+wav bee.wav
+key 12 down
+wait 700
+key 12 up
+wait 600
+wavstop
+shot animal-6.png
+turn K1 1
+expect animal 7
+wav mouse.wav
+key 12 down
+wait 300
+key 12 up
+wait 500
+wavstop
+shot animal-7.png
+turn K1 1
+expect animal 8
+expect chirp -12
+wav bunny.wav
+key 12 down
+wait 600
+key 12 up
+wait 900
+wavstop
+shot animal-8.png
+turn K1 9
+expect animal 8
+# OCT changes the animal's size until the next pick
+tap OCT-
+expect size 0
+turn K1 -1
+expect animal 7
+expect size -1
+# the lesson buttons stay dark and do nothing; GLO tapped does nothing either
+tap EDIT
+tap FX
+tap GLO
+tap SAVE
+expect page 0
+# SEQ: the songs, KNOB 1 picks one
+tap SEQ
+expect page 7
+expect song 1
+turn K1 1
+expect song 2
+tap PLAY
+wait 300
+expect playing 1
+shot little-song.png
+tap PLAY
+tap SEQ
+expect song 2
+tap HOME
+expect page 0
+# the animal is kept through a power cycle
+wait 3500
+reboot
+wait 3200
+tap HOME
+wait 100
+expect big 0
+expect animal 7
+# a grown-up: GLO held three seconds is Big Croc mode, on the grown-ups page
+press GLO
+wait 2000
+expect big 0
+wait 1100
+release GLO
+expect big 1
+expect page 5
+wait 100
+shot grownups.png
+tap EDIT
+expect page 1
+# and back: the grown-ups page, KNOB 1 to the left
+tap GLO
+turn K1 -1
+expect big 0
+expect page 0
+expect animal 7

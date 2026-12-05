@@ -84,6 +84,9 @@ These are standard synthesizer concepts, not anything taken from a particular fi
 | Note recorder and looper | Croc remembers |
 | Gate length | Hop |
 | Preset | Surprise |
+| Pitch envelope (amount, time) | Chirp (and its time) |
+| Filter resonance | How much the jaws ring |
+| Filter envelope (amount, decay) | How far the jaws snap open on each note, and how slowly they shut |
 | User patch | My Croc |
 
 ## 5. What is original to this project
