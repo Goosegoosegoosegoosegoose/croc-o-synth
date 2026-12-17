@@ -15,7 +15,7 @@
 #include "platglue.c"
 #include "draw.c"
 
-#define CROC_BUILD "BUILD 14"             /* on the greeting: which build is in this FM-1 (CHANGELOG.md) */
+#define CROC_BUILD "BUILD 15"             /* on the greeting: which build is in this FM-1 (CHANGELOG.md) */
 
 /* --------------------------------------------------------------- settings --- */
 #define NAME_LEN 8
@@ -269,7 +269,7 @@ void app_init(void)
 
 /* --------------------------------------------------------------------- UI --- */
 enum { M_BOOT, M_PLAY, M_BYE, M_OFF, M_NAME };
-enum { PG_HOME, PG_EDIT, PG_SOON, PG_ENV, PG_LFO, PG_GLO, PG_FX, PG_SEQ, PG_SCALE, PG_ARP, PG_REC, PG_STAR };
+enum { PG_HOME, PG_EDIT, PG_SOON, PG_ENV, PG_LFO, PG_GLO, PG_FX, PG_SEQ, PG_SCALE, PG_ARP, PG_REC, PG_STAR, PG_FILT, PG_PENV };
 enum { OV_NONE, OV_SIZE, OV_JAWS, OV_TEMPO };
 enum { F_NONE = -1, F_K1, F_K2, F_K3, F_K4 };   /* which of KNOB 1 to 4 was turned last on this page */
 
@@ -522,8 +522,8 @@ static void input(void)
         } else if (k == B_HOME) {
             go_page(PG_HOME);
             ui.home_t = now | 1u;
-        } else if (k == B_EDIT) {
-            go_page(PG_EDIT);
+        } else if (k == B_EDIT) {            /* EDIT again: the pitch envelope, and back */
+            go_page(ui.page == PG_EDIT ? PG_PENV : PG_EDIT);
         } else if (k == B_ENV) {
             go_page(PG_ENV);
         } else if (k == B_LFO) {
@@ -606,9 +606,15 @@ static void input(void)
         }
     }
     if (ui.mode == M_PLAY) {
-        if (e[EN_ALGO]) {                    /* the jaws, on every page */
+        if (e[EN_ALGO]) {                    /* the jaws (filter cutoff), on every page */
             step(&snd.jaws, e[EN_ALGO], 0, 12);
-            overlay(OV_JAWS);
+            if (set.big) {                   /* Big Croc: to the filter page, cutoff lit */
+                go_page(PG_FILT);
+                ui.focus = F_K1;
+                ui.ov = OV_NONE;
+            } else {
+                overlay(OV_JAWS);
+            }
         }
         if (e[EN_SELECT]) {                  /* hop speed, on every page */
             int32_t tp = clamp((int32_t)set.seq_tempo + e[EN_SELECT], 0, 8);
@@ -755,6 +761,18 @@ static void input(void)
                     step(&snd.crook, d, 0, 4);
                 else
                     used = 0;
+            } else if (ui.page == PG_FILT) {
+                if (k == 0)
+                    step(&snd.jaws, d, 0, 12);
+                else
+                    step(k == 1 ? &snd.reso : k == 2 ? &snd.fenv : &snd.fdec, d, 0, 10);
+            } else if (ui.page == PG_PENV) {
+                if (k == 0)
+                    step(&snd.chirp, d, -12, 12);
+                else if (k == 1)
+                    step(&snd.chirp_t, d, 0, 10);
+                else
+                    used = 0;
             } else if (ui.page == PG_ENV) {
                 step(k == 0 ? &snd.atk : k == 1 ? &snd.dec : k == 2 ? &snd.sus : &snd.rel, d, 0, 10);
             } else if (ui.page == PG_LFO) {
@@ -780,7 +798,7 @@ static void input(void)
     plat_glow(1);
     {                                        /* this page's button; PLAY while the croc hops; the key the pad is playing */
         int8_t sn = seq_sounding, hn = crochop_sounding;
-        uint32_t page_btn = ui.page == PG_HOME ? B_HOME : ui.page == PG_EDIT ? B_EDIT : ui.page == PG_ENV ? B_ENV
+        uint32_t page_btn = ui.page == PG_HOME ? B_HOME : ui.page == PG_EDIT || ui.page == PG_PENV ? B_EDIT : ui.page == PG_FILT ? NB : ui.page == PG_ENV ? B_ENV
                             : ui.page == PG_LFO ? B_LFO : ui.page == PG_GLO ? B_GLO : ui.page == PG_FX ? B_FX
                             : ui.page == PG_SEQ ? B_SEQ : ui.page == PG_SCALE ? B_SEL : ui.page == PG_ARP ? B_ARP
                             : ui.page == PG_REC ? B_REC : ui.page == PG_STAR ? B_SAVE : ui.soon;
@@ -830,6 +848,54 @@ static void croc_look(croc_t *c)             /* the croc as the sound has it */
     c->wave_ph = 0.0f;
     c->tail_len = 1.0f;
     c->puff = 0.0f;
+}
+
+/* a number into a line: v with dec decimals (v = 1234, dec 2: 12.34), a sign if asked, words before and after */
+static void fmt_num(char *b, int32_t v, int dec, int sign, const char *before, const char *after)
+{
+    char tmp[12];
+    int n = 0, i;
+    while (*before)
+        *b++ = *before++;
+    if (v < 0) {
+        *b++ = '-';
+        v = -v;
+    } else if (sign && v > 0) {
+        *b++ = '+';
+    }
+    do {
+        tmp[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v || n <= dec);
+    for (i = n - 1; i >= 0; i--) {
+        *b++ = tmp[i];
+        if (i == dec && dec)
+            *b++ = '.';
+    }
+    while (*after)
+        *b++ = *after++;
+    *b = 0;
+}
+static int32_t secs_ms(float s) { return (int32_t)(s * 1000.0f + 0.5f); }
+/* a time: under a second in ms, else seconds with two decimals */
+static void fmt_time(char *b, float s, const char *before, const char *after)
+{
+    char unit[24];
+    if (s < 1.0f) {
+        text_join(unit, " MS", after, "");
+        fmt_num(b, secs_ms(s), 0, 0, before, unit);
+    } else {
+        text_join(unit, " S", after, "");
+        fmt_num(b, (int32_t)(s * 100.0f + 0.5f), 2, 0, before, unit);
+    }
+}
+/* Big Croc's lesson pages: the standard name big, then what it does, then the value in real units with the croc's
+ * word for it */
+static void big_head(const char *title, const char *what, const char *now, uint16_t ink, uint16_t now_col)
+{
+    t_center(120, 3, title, ink, 228, 1);
+    t_small(120, 30, what, ink);
+    t_center(120, 44, now, now_col, 228, 0);
 }
 
 static void num_text(char *b, int32_t v, const char *before, const char *after)   /* small whole numbers into a line */
@@ -893,7 +959,7 @@ static void picture_song(float t)
 
 static void picture_seq(float t)
 {
-    static const char *const KN[4] = {"PAD", "HOW MANY", "HOP", "EMPTY"};
+    static const char *const KN[4] = {"STEP", "LENGTH", "GATE", "CLEAR"};
     static const char *const HOPS[5] = {"TINY HOPS", "SHORT HOPS", "HOPS", "LONG HOPS", "SLIDING"};
     char buf[24];
     const char *what, *now;
@@ -901,7 +967,7 @@ static void picture_seq(float t)
     int32_t i, st = seq_step, hx = 0, hy = 0;
     (void)t;
     scene(60);
-    t_center(120, 2, "LILY PAD STEPS", K_INK, 228, 1);
+    t_center(120, 2, "STEP SEQUENCER", K_INK, 228, 1);
     if (ui.focus == F_K1) {
         what = "WHICH PAD YOU PLANT ON";
         num_text(buf, ui.seq_cur + 1, "PAD ", "");
@@ -958,7 +1024,7 @@ static void picture_seq(float t)
  * show it (the home notes yellow) */
 static void picture_scale(float t)
 {
-    static const char *const KN[4] = {"SCALE", "HOME", 0, 0};
+    static const char *const KN[4] = {"SCALE", "ROOT", 0, 0};
     static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
     char buf[24];
     const char *what, *now;
@@ -1067,6 +1133,83 @@ static void picture_star(float t)
     strip(KN, ui.focus);
 }
 
+/* Big Croc's filter page (the ALGORITHM knob): cutoff, resonance, and the filter envelope; the low-pass's shape
+ * drawn as it is, and where the envelope opens it to */
+static void picture_filt(float t)
+{
+    static const char *const KN[4] = {"CUTOFF", "RESO", "ENV AMT", "DECAY"};
+    static const char *const WHAT[4] = {"LOW-PASS: NOTES ABOVE THE CUTOFF ARE CUT", "A RINGING PEAK AT THE CUTOFF",
+                                        "HOW FAR IT OPENS ON EACH NOTE", "HOW FAST IT CLOSES AGAIN"};
+    char buf[40];
+    croc_t c;
+    float fc = 200.0f * fm_powf(40.0f, (float)snd.jaws / 12.0f), k = 0.5f - (float)snd.reso * 0.042f;
+    float fo = fm_minf(12000.0f, fc * fm_exp2f((float)snd.fenv * 0.5f));
+    int32_t i, j, py = 0;
+    if (ui.focus == F_K2)
+        fmt_num(buf, (int32_t)(10.0f / k + 0.5f), 1, 0, "RESONANCE Q ", "");
+    else if (ui.focus == F_K3)
+        fmt_num(buf, snd.fenv * 5, 1, 1, "ENV AMOUNT ", " OCTAVES");
+    else if (ui.focus == F_K4)
+        fmt_time(buf, 0.04f + (float)(snd.fdec * snd.fdec) * 0.02f, "ENV DECAY ", "");
+    else
+        fmt_num(buf, (int32_t)(fc + 0.5f), 0, 0, "CUTOFF ", " HZ");
+    scene(150);
+    big_head(ui.focus == F_K2 ? "RESONANCE" : ui.focus >= F_K3 ? "FILTER ENVELOPE" : "FILTER (JAWS)",
+             ui.focus >= 0 ? WHAT[ui.focus] : WHAT[0], buf, K_INK, K_CROCD);
+    croc_look(&c);
+    c.jaw = 0.1f + 0.85f * (float)snd.jaws / 12.0f;
+    c.tail = fm_sinf(t * 3.0f) * 0.15f;
+    croc_mid(146.0f, 0.62f, &c);
+    label_box();
+    for (j = 0; j < 2; j++) {                /* the shape: loudness by frequency, 50 Hz to 12 kHz; then where it opens to */
+        float f0 = j ? fo : fc;
+        if (j && !snd.fenv)
+            break;
+        for (i = 0; i <= 192; i++) {
+            float f = 50.0f * fm_powf(240.0f, (float)i / 192.0f), r = f / f0, q = 1.0f - r * r;
+            float db = -3.0103f * fm_log2f(q * q + k * k * r * r + 1e-9f);
+            int32_t y = 197 - (int32_t)(fm_clampf(db, -28.0f, 24.0f) * 0.62f);
+            if (i)
+                thick_line(24 + i - 1, py, 24 + i, y, 2, j ? K_GLOW2 : K_GLOW);
+            py = y;
+        }
+    }
+    strip(KN, ui.focus);
+}
+
+/* Big Croc's pitch envelope (EDIT pressed again): where each note starts, and how long it takes to slide home */
+static void picture_penv(float t)
+{
+    static const char *const KN[4] = {"AMOUNT", "TIME", 0, 0};
+    char buf[40];
+    croc_t c;
+    float tm = 0.02f + (float)(snd.chirp_t * snd.chirp_t) * 0.012f;
+    int32_t i, py = 0;
+    (void)t;
+    if (ui.focus == F_K2)
+        fmt_time(buf, tm, "TIME ", "");
+    else if (snd.chirp)
+        fmt_num(buf, snd.chirp, 0, 1, "", snd.chirp > 0 ? " SEMITONES, SLIDES DOWN" : " SEMITONES, SLIDES UP");
+    else
+        text_join(buf, "AMOUNT: OFF", "", "");
+    scene(150);
+    big_head("PITCH ENVELOPE", ui.focus == F_K2 ? "HOW LONG THE SLIDE TAKES" : "WHERE EACH NOTE STARTS (THE CHIRP)", buf, K_INK,
+             K_CROCD);
+    croc_look(&c);
+    c.jaw = 0.4f;
+    croc_mid(146.0f, 0.62f, &c);
+    label_box();
+    thick_line(24, 194, 216, 194, 1, K_GLOW2);   /* the note's own pitch */
+    for (i = 0; i <= 192; i++) {             /* the pitch over 1.2 s: starts off, slides home */
+        float s = (float)i / 192.0f * 1.2f, e = fm_exp2f(-5.77f * s / tm);
+        int32_t y = 194 - (int32_t)((float)snd.chirp * e * 1.6f);
+        if (i)
+            thick_line(24 + i - 1, py, 24 + i, y, 2, K_GLOW);
+        py = y;
+    }
+    strip(KN, ui.focus);
+}
+
 /* Little Croc's home: the animal friend, big, singing when a note sounds, with the croc beside it; dots show which
  * animal of the row it is */
 static void picture_pet(float t)
@@ -1096,7 +1239,7 @@ static void picture_pet(float t)
 /* croc remembers: the croc listening or singing, and the tune as dots (left to right in time, higher notes higher) */
 static void picture_mem(float t)
 {
-    static const char *const KN[4] = {"SPEED", "AGAIN", 0, 0};
+    static const char *const KN[4] = {"RATE", "REPEAT", 0, 0};
     static const char *const RATE[3] = {"SLOW", "THE SAME", "FAST"};
     char buf[24];
     const char *what, *now;
@@ -1107,7 +1250,7 @@ static void picture_mem(float t)
     for (i = 0; i < n; i++)
         notes += cm_ev[i] >> 7;
     scene(150);
-    t_center(120, 4, "CROC REMEMBERS", K_INK, 228, 1);
+    t_center(120, 4, "PHRASE LOOPER", K_INK, 228, 1);
     if (ui.focus == F_K1) {
         what = "HOW FAST THE CROC SINGS IT";
         now = RATE[crocmem.rate];
@@ -1167,7 +1310,7 @@ static void picture_mem(float t)
 /* croc hops: the held keys as stepping stones, low to high like stairs, and the croc hopping along them */
 static void picture_hops(float t)
 {
-    static const char *const KN[4] = {"WAY", "HOP", "KEEP", 0};
+    static const char *const KN[4] = {"MODE", "GATE", "LATCH", 0};
     static const char *const NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     static const char *const HOPS[5] = {"TINY HOPS", "SHORT HOPS", "HOPS", "LONG HOPS", "SLIDING"};
     static const char *const WAY[5] = {"NO HOPS", "UP", "DOWN", "UP AND DOWN", "ANY WAY"};
@@ -1181,7 +1324,7 @@ static void picture_hops(float t)
     for (i = 0; i < n; i++)
         held[i] = crochop_held[i];
     scene(60);
-    t_center(120, 2, "CROC HOPS", K_INK, 228, 1);
+    t_center(120, 2, "ARPEGGIATOR", K_INK, 228, 1);
     if (ui.focus == F_K1) {
         what = "WHICH WAY THE CROC HOPS";
         now = WAY[set.arp];
@@ -1321,6 +1464,8 @@ static void picture(float t)
         float s = SIZE_S[snd.size + 1];
         scene(150);
         t_center(120, 8, NAME[snd.size + 1], K_INK, 224, 2);
+        if (set.big)
+            t_small(120, 40, snd.size < 0 ? "OCTAVE UP" : snd.size > 0 ? "OCTAVE DOWN" : "MIDDLE OCTAVE", K_CROCD);
         c.jaw = 0.2f;
         c.tail = fm_sinf(t * 4.0f) * 0.2f;
         croc_mid(150.0f - 8.0f * s, s, &c);
@@ -1331,7 +1476,12 @@ static void picture(float t)
     if (ui.ov == OV_TEMPO) {
         float bps = (60.0f + 15.0f * (float)set.seq_tempo) / 60.0f;
         scene(150);
-        t_center(120, 8, "HOP SPEED", K_INK, 224, 2);
+        t_center(120, 8, set.big ? "TEMPO" : "HOP SPEED", K_INK, 224, 2);
+        if (set.big) {
+            num_text(buf, 0, "", "");
+            fmt_num(buf, 60 + 15 * set.seq_tempo, 0, 0, "", " BPM");
+            t_small(120, 40, buf, K_CROCD);
+        }
         c.jaw = 0.2f;
         croc_mid(140.0f - fm_fabsf(fm_sinf(t * 3.14159f * bps)) * 10.0f, 0.85f, &c);
         label_box();
@@ -1363,14 +1513,16 @@ static void picture(float t)
         return;
     }
     if (ui.page == PG_HOME) {
-        static const char *const KN[4] = {"TEETH", "SNAP", "WAG", "ECHO"};
+        static const char *const KN[4] = {"WAVE", "ENV", "LFO", "DELAY"};
         float s = SIZE_S[snd.size + 1] * 0.93f, w = wag_now(t);
         scene(150);
         if (set.name[0])
             text_join(buf, "HI, ", set.name, "!");
         else
             text_join(buf, "HELLO!", "", "");
-        t_center(120, 8, buf, K_INK, 224, 2);
+        t_center(120, 4, buf, K_INK, 224, 1);
+        t_small(120, 30, "OSC > FILTER > AMP > FX", K_CROCD);
+        t_small(120, 42, "EDIT, ALGORITHM, ENV, FX. LFO MOVES THEM", K_INK);
         c.jaw = (0.12f + 0.88f * (float)snd.jaws / 12.0f) * (0.25f + 0.75f * env_jaw(t));
         if (snd.wag && snd.wag_to == 2)
             c.jaw = fm_clampf(c.jaw + 0.15f * w * (0.3f + (float)snd.wag_size / 5.0f), 0.0f, 1.0f);
@@ -1387,15 +1539,24 @@ static void picture(float t)
         return;
     }
     if (ui.page == PG_EDIT) {
-        static const char *const KN[4] = {"TEETH", "ROWS", "CROOKED", 0};
+        static const char *const KN[4] = {"WAVE", "VOICES", "DETUNE", 0};
+        static const char *const WAVE[3] = {"SINE", "SAW", "SQUARE"};
+        static const int32_t CR[5] = {0, 6, 12, 20, 30};
         static const char *const TEETH[3] = {"ROUND TEETH", "POINTY TEETH", "BLOCK TEETH"};
         static const char *const ROWS[3] = {"ONE ROW OF TEETH", "TWO ROWS OF TEETH", "THREE ROWS OF TEETH"};
         static const char *const XN[3] = {"X1", "X2", "X3"};
         scene(166);
-        t_center(120, 8, ui.focus == F_K2 ? ROWS[snd.rows - 1] : ui.focus == F_K3 ? (snd.crook ? "CROOKED TEETH" : "STRAIGHT TEETH")
-                             : TEETH[snd.teeth], K_INK, 228, 1);
+        if (ui.focus == F_K2)
+            num_text(buf, snd.rows, "", snd.rows > 1 ? " VOICES IN UNISON" : " VOICE");
+        else if (ui.focus == F_K3)
+            fmt_num(buf, CR[snd.crook], 0, 0, "DETUNE ", " CENTS");
+        else
+            text_join(buf, WAVE[snd.teeth], " WAVE", "");
+        big_head("OSCILLATOR", ui.focus == F_K2 ? ROWS[snd.rows - 1] : ui.focus == F_K3 ? (snd.crook ? "CROOKED TEETH" : "STRAIGHT TEETH")
+                                : TEETH[snd.teeth], buf, K_INK, K_CROCD);
+        t_small(120, 58, "EDIT AGAIN: PITCH ENVELOPE", K_INK);
         c.jaw = 0.62f;
-        croc_draw(44.0f, 110.0f, 2.1f, &c);
+        croc_draw(70.0f, 136.0f, 1.45f, &c);
         m_reset();
         s_rrect(196.0f, 148.0f, 34.0f, 18.0f, 7.0f, K_SUN);
         cv_text(213 - text_w(&FONT_XS, XN[snd.rows - 1]) / 2, 150, &FONT_XS, XN[snd.rows - 1], K_INK);
@@ -1409,25 +1570,33 @@ static void picture(float t)
         return;
     }
     if (ui.page == PG_ENV) {
-        static const char *const KN[4] = {"OPEN", "RELAX", "HOLD", "CLOSE"};
-        static const char *const WHAT[4] = {"HOW FAST THE SOUND STARTS", "HOW FAST IT DROPS AFTER THE START",
-                                            "HOW LOUD IT STAYS AS YOU HOLD", "HOW LONG IT FADES AFTER YOU LET GO"};
+        static const char *const KN[4] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
+        static const char *const CW[4] = {"OPEN", "RELAX", "HOLD", "CLOSE"};
+        static const char *const WHAT[4] = {"TIME FROM SILENCE TO FULL VOLUME", "TIME TO FALL TO THE SUSTAIN LEVEL",
+                                            "THE LEVEL HELD WHILE THE KEY IS DOWN", "TIME TO FADE AFTER THE KEY IS UP"};
         int32_t avg = (snd.atk + snd.rel) / 2, px[5], py[5], i;
         const char *now;
         scene(150);
-        t_center(120, 4, ui.focus >= 0 ? KN[ui.focus] : avg <= 2 ? "SNAP!" : avg <= 5 ? "CHOMP" : "YAAAWN", K_INK, 224, 2);
-        if (ui.focus == F_K1)
-            now = snd.atk <= 1 ? "RIGHT AWAY" : snd.atk <= 5 ? "A LITTLE SLOW" : "VERY SLOW";
-        else if (ui.focus == F_K2)
-            now = snd.dec <= 2 ? "QUICK DROP" : snd.dec <= 6 ? "GENTLE DROP" : "SLOW DROP";
-        else if (ui.focus == F_K3)
-            now = snd.sus == 0 ? "SILENT" : snd.sus <= 3 ? "QUIET" : snd.sus <= 7 ? "MEDIUM" : "LOUD";
-        else if (ui.focus == F_K4)
-            now = snd.rel <= 1 ? "STOPS RIGHT AWAY" : snd.rel <= 5 ? "SHORT FADE" : "LONG FADE";
-        else
-            now = "TURN KNOBS 1 TO 4";
-        t_small(120, 38, ui.focus >= 0 ? WHAT[ui.focus] : "A SOUND HAS FOUR PARTS", K_INK);
-        t_center(120, 54, now, K_CROCD, 220, 0);
+        (void)avg;
+        if (ui.focus == F_K1) {
+            float aa = (float)snd.atk / 10.0f;
+            fmt_time(buf, 0.005f + aa * aa * 0.8f, "ATTACK ", "");
+        } else if (ui.focus == F_K2) {
+            fmt_time(buf, 0.05f + (float)snd.dec * 0.08f, "DECAY ", "");
+        } else if (ui.focus == F_K3) {
+            num_text(buf, snd.sus * 10, "SUSTAIN ", "%");
+            if (snd.sus == 10)
+                text_join(buf, "SUSTAIN 100%", "", "");
+        } else if (ui.focus == F_K4) {
+            fmt_time(buf, 0.05f + (float)snd.rel * 0.15f, "RELEASE ", "");
+        } else {
+            text_join(buf, "TURN KNOBS 1 TO 4", "", "");
+        }
+        now = buf;
+        big_head(ui.focus >= 0 ? (ui.focus == F_K1 ? "ATTACK (OPEN)" : ui.focus == F_K2 ? "DECAY (RELAX)" : ui.focus == F_K3 ? "SUSTAIN (HOLD)" : "RELEASE (CLOSE)")
+                               : "AMP ENVELOPE",
+                 ui.focus >= 0 ? WHAT[ui.focus] : "ADSR: HOW EACH NOTE'S VOLUME MOVES", now, K_INK, K_CROCD);
+        (void)CW;
         c.jaw = env_jaw(t) * 0.9f;
         croc_mid(144.0f, 0.78f, &c);
         label_box();
@@ -1452,7 +1621,9 @@ static void picture(float t)
         return;
     }
     if (ui.page == PG_LFO) {
-        static const char *const KN[4] = {"SPEED", "SIZE", "TICKLE", 0};
+        static const char *const KN[4] = {"RATE", "DEPTH", "DEST", 0};
+        static const char *const DEST[3] = {"PITCH: VIBRATO", "AMP: TREMOLO", "FILTER: WAH"};
+        static const int32_t DP[5] = {8, 18, 35, 60, 100}, DV[5] = {20, 35, 50, 70, 90}, DJ[5] = {200, 500, 900, 1500, 2400};
         static const char *const TICKLE[3] = {"TICKLE THE TAIL", "TICKLE THE BELLY", "TICKLE THE SNOOT"};
         static const char *const DOES[3] = {"THE NOTE WOBBLES UP AND DOWN", "THE SOUND GOES LOUD AND SOFT", "THE SOUND GOES WAH WAH"};
         static const char *const BIG[5] = {"TINY", "SMALL", "MEDIUM", "BIG", "HUGE"};
@@ -1472,10 +1643,22 @@ static void picture(float t)
             what = "HOW FAST THE TAIL WAGS";
             now = snd.wag == 0 ? "STILL" : snd.wag <= 2 ? "SLOW" : snd.wag <= 5 ? "QUICK" : "SUPER FAST";
         }
-        t_center(120, 4, ui.focus == F_K3 ? TICKLE[snd.wag_to] : snd.wag == 0 ? "TAIL: STILL" : snd.wag < 6 ? "TAIL WAG" : "WIGGLE WIGGLE",
-                 K_INK, 228, 2);
-        t_small(120, 38, what, K_INK);
-        t_center(120, 54, now, K_CROCD, 220, 0);
+        (void)now;
+        if (ui.focus == F_K2) {
+            if (snd.wag_to == 1)
+                num_text(buf, DV[snd.wag_size], "DEPTH ", "% DIP");
+            else
+                fmt_num(buf, snd.wag_to ? DJ[snd.wag_size] : DP[snd.wag_size], 0, 0, "DEPTH +/-", " CENTS");
+        } else if (ui.focus == F_K3) {
+            text_join(buf, DEST[snd.wag_to], "", "");
+        } else if (snd.wag) {
+            fmt_num(buf, 10 + snd.wag * 9, 1, 0, "RATE ", " HZ");
+        } else {
+            text_join(buf, "RATE: OFF", "", "");
+        }
+        big_head(ui.focus == F_K3 ? TICKLE[snd.wag_to] : "LFO (TAIL WAG)",
+                 ui.focus == F_K2 ? "DEPTH: HOW FAR IT MOVES" : ui.focus == F_K3 ? what : "LOW FREQUENCY OSCILLATOR: A SLOW WOBBLE",
+                 buf, K_INK, K_CROCD);
         c.tail = w * (0.2f + 0.12f * big);
         c.tail_len = 1.0f + big * 0.17f;     /* a bigger wag, a longer tail */
         c.jaw = 0.15f;
@@ -1522,8 +1705,17 @@ static void picture(float t)
         picture_star(t);
         return;
     }
+    if (ui.page == PG_FILT) {
+        picture_filt(t);
+        return;
+    }
+    if (ui.page == PG_PENV) {
+        picture_penv(t);
+        return;
+    }
     if (ui.page == PG_FX) {
-        static const char *const KN[4] = {"ECHO", "FAR", "CAVE", 0};
+        static const char *const KN[4] = {"DELAY", "TIME", "REVERB", 0};
+        static const int32_t DT[5] = {180, 260, 340, 450, 600};
         static const char *const FAR[5] = {"VERY NEAR", "NEAR", "MIDDLE", "FAR", "VERY FAR"};
         /* the echo crocs, further off each time: where, and how small */
         static const float EX[3] = {62.0f, 176.0f, 80.0f}, EY[3] = {130.0f, 117.0f, 106.0f}, ES[3] = {0.34f, 0.24f, 0.17f};
@@ -1552,9 +1744,19 @@ static void picture(float t)
             what = "HOW MANY TIMES THE SWAMP ANSWERS";
             now = snd.echo == 0 ? "NO ECHO" : n == 1 ? "ONE ECHO" : n == 2 ? "TWO ECHOES" : "LOTS OF ECHOES";
         }
-        t_center(120, 4, ui.focus == F_K3 ? "CAVE" : "SWAMP ECHO", ink, 196, 2);
-        t_small(120, 38, what, ink);
-        t_center(120, 54, now, dark ? K_SUN : K_CROCD, 190, 0);
+        (void)what;
+        (void)now;
+        if (ui.focus == F_K2)
+            fmt_num(buf, DT[snd.echo_far], 0, 0, "DELAY TIME ", " MS");
+        else if (ui.focus == F_K3)
+            num_text(buf, snd.cave * 55 / 6, "REVERB MIX ", "%");
+        else if (snd.echo)
+            num_text(buf, snd.echo * 50 / 6, "DELAY MIX ", "%");
+        else
+            text_join(buf, "DELAY: OFF", "", "");
+        big_head(ui.focus == F_K3 ? "REVERB: CAVE" : "DELAY: ECHO",
+                 ui.focus == F_K2 ? "THE GAP BETWEEN REPEATS" : ui.focus == F_K3 ? "THE ROOM AROUND THE SOUND" : "REPEATS OF THE SOUND, FADING",
+                 buf, ink, dark ? K_SUN : K_CROCD);
         c.jaw = 0.5f;
         for (i = n - 1; i >= 0; i--)         /* the answers: the same croc, smaller and further away */
             croc_draw(EX[i], EY[i] + (1.0f - far) * 30.0f * (float)(2 - i) * 0.4f, ES[i] * far, &c);
@@ -1690,6 +1892,14 @@ int app_expect(const char *what, int *got)
         *got = set.big;
     else if (!strcmp(what, "animal"))
         *got = set.animal;
+    else if (!strcmp(what, "jaws"))
+        *got = snd.jaws;
+    else if (!strcmp(what, "fenv"))
+        *got = snd.fenv;
+    else if (!strcmp(what, "fdec"))
+        *got = snd.fdec;
+    else if (!strcmp(what, "chirpt"))
+        *got = snd.chirp_t;
     else if (!strcmp(what, "chirp"))
         *got = snd.chirp;
     else if (!strcmp(what, "reso"))

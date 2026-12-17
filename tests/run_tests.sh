@@ -10,4 +10,5 @@ app/build/host/crocosynth_host app/tests/remembers.txt app/build/host
 app/build/host/crocosynth_host app/tests/stars.txt app/build/host
 app/build/host/crocosynth_host app/tests/songs.txt app/build/host
 app/build/host/crocosynth_host app/tests/animals.txt app/build/host
+app/build/host/crocosynth_host app/tests/bigsynth.txt app/build/host
 echo "tests: ok"

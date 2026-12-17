@@ -20,14 +20,16 @@ Open `prototype/index.html` in a browser. Tap the screen to wake the croc.
 ## Two modes
 
 - **Little Croc mode** (a new FM-1 starts in it) is for a young child. HOME shows an animal friend, and KNOB 1 or the PRESETS knob picks one of nine: birdie, froggy, kitty, puppy, ducky, owl, bumblebee, mouse, bunny. The keys play it in that animal's voice. SEQ has the croc songs, PLAY sings them, OCT- and OCT+ make the animal bigger or smaller. The other buttons stay dark.
-- **Big Croc mode** is for grown-ups learning synthesis: every lesson below. Hold **GLO for three seconds** in Little Croc mode to get there; on the grown-ups page (GLO), turn **KNOB 1 to the left** to go back.
+- **Big Croc mode** is for grown-ups learning synthesis: a standard subtractive synth (oscillator, filter, amp, effects), each page under its usual name with real units (Hz, ms, cents, semitones), and the croc's word for it alongside. Hold **GLO for three seconds** in Little Croc mode to get there; on the grown-ups page (GLO), turn **KNOB 1 to the left** to go back.
 
 ## Lessons (Big Croc mode)
 
 | Control | Lesson | Synth idea |
 | --- | --- | --- |
-| EDIT | Teeth | Wave shape; rows of teeth are unison voices (x1 to x3); crooked is detune |
-| ENV | Snap or yawn | Open, Relax, Hold, Close: attack, decay, sustain, release |
+| EDIT | Oscillator (teeth) | Wave (sine, saw, square), unison voices x1 to x3 (rows of teeth), detune in cents (crooked) |
+| EDIT again | Pitch envelope (chirp) | Where each note starts, in semitones, and how long it slides |
+| ALGORITHM knob | Filter (jaws) | Low-pass cutoff in Hz, resonance, filter envelope amount (octaves) and decay |
+| ENV | Amp envelope | Attack, decay, sustain, release (open, relax, hold, close), in ms and % |
 | LFO | Tail wag: speed, size, tickle | LFO rate, depth, destination. Tickle the tail is pitch, the belly is volume, the snoot is the filter |
 | FX | Swamp echo and cave | Delay amount and time, reverb |
 | SEQ + PLAY | Lily pad steps | Eight-step sequencer |
@@ -36,7 +38,6 @@ Open `prototype/index.html` in a browser. Tap the screen to wake the croc.
 | REC | Croc remembers: speed, again | A note recorder that loops: listen, sing back, half or double speed |
 | OCT- / OCT+ | Small croc, croc, big croc | Octave: three of them, all inside the speaker's range |
 | PRESETS knob | Surprise | Five sounds plus her own, kept as My Croc |
-| ALGORITHM knob | Jaws | Filter cutoff |
 | SELECT knob | Hop speed | Tempo |
 | MASTER knob | Volume | Capped |
 
@@ -71,7 +72,6 @@ It is rebuilt from `main` on every build (the `web` job in `.github/workflows/bu
 
 ## Not built yet
 
-- Big Croc mode with standard synth names (build 15)
 - Little Croc's easy one-knob lessons and follow-the-lights songs (build 16)
 
 - Saving the recorded tune (it lasts until the power goes off)

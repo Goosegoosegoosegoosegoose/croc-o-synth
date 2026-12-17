@@ -61,6 +61,8 @@ These are places where our design does the same job with the same control as Fel
 
 ## 4. Renamed synth terms (our names for standard ideas)
 
+From build 15, Big Croc mode shows the usual term first and the croc's name alongside; Little Croc mode keeps only the croc's names.
+
 These are standard synthesizer concepts, not anything taken from a particular firmware. The left column is the usual term.
 
 | Usual term | Croc-O-Synth name |

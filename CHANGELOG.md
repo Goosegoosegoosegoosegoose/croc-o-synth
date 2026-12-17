@@ -4,7 +4,27 @@ Every firmware build, newest first: what changed, what was checked, and what hap
 
 All of these are development builds, so the FM-1 reports the same identity for each (`FM-1_5800`). The commit is what tells them apart.
 
-Builds 1 to 8 are dated 2026-11-15; builds 9 to 13 are 2026-11-16; build 14 is 2026-12-05.
+Builds 1 to 8 are dated 2026-11-15; builds 9 to 13 are 2026-11-16; build 14 is 2026-12-05; build 15 is 2026-12-17.
+
+## Build 15: Big Croc mode as a subtractive synth
+
+- Commit: the one that adds this entry. Download: double-click `update-croc.bat`, or the **latest** release.
+- **Changed, Big Croc mode:** each lesson is now shown as the standard synth part, with real units and the croc's word alongside.
+  - HOME shows the signal path: OSC > FILTER > AMP > FX, and which control does each. Its knobs are WAVE, ENV, LFO, DELAY.
+  - EDIT is the **oscillator**: wave (sine, saw, square), unison voices, detune in cents.
+  - ENV is the **amp envelope**: attack, decay, sustain, release, in ms and %.
+  - LFO: rate in Hz, depth in cents or %, destination (pitch: vibrato, amp: tremolo, filter: wah).
+  - FX: delay mix, delay time in ms, reverb mix.
+  - the arp, sequencer, looper and scale pages and their knobs have their usual names (arpeggiator: mode, gate, latch; step sequencer: step, length, gate, clear; scale: scale, root)
+  - the tempo shows BPM, and the octave buttons say octave up or down.
+- **Added, Big Croc mode:**
+  - the **filter** page, opened by turning the ALGORITHM knob: cutoff in Hz, resonance (as Q), filter envelope amount (octaves) and decay. It draws the low-pass curve, and where the envelope opens it to.
+  - the **pitch envelope** page, opened by pressing EDIT again: amount in semitones and slide time, drawn as a curve.
+  - these pages control the pitch swoop, resonance and filter envelope added in build 14, so any Big Croc sound can now use them, and My Croc keeps them.
+- **Little Croc mode:** unchanged. The ALGORITHM knob there still opens and shuts the croc's jaws.
+- **Checked:** simulator checks pass, with a new script going through every Big Croc page. Screens looked at. A resonant, enveloped note recorded: no clipping.
+- **Not checked:** on the FM-1, and by ear.
+- **On the FM-1:** not installed yet.
 
 ## Build 14: Little Croc mode and the animals
 

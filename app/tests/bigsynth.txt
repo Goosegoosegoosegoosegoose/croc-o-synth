@@ -1,0 +1,102 @@
+# Big Croc mode as a subtractive synth: the standard names, the filter page (ALGORITHM knob) and the pitch
+# envelope (EDIT pressed again). app/build/host/crocosynth_host app/tests/bigsynth.txt app/build/host
+# pages: 0 home, 1 oscillator, 3 amp envelope, 4 LFO, 6 delay and reverb, 12 filter, 13 pitch envelope
+wait 3000
+tap HOME
+wait 100
+press GLO
+wait 3100
+release GLO
+expect big 1
+tap HOME
+wait 100
+shot big-home.png
+tap EDIT
+expect page 1
+turn K1 1
+wait 50
+shot big-osc.png
+turn K3 2
+wait 50
+shot big-detune.png
+tap EDIT
+expect page 13
+turn K1 7
+expect chirp 7
+wait 50
+shot big-penv.png
+turn K2 4
+expect chirpt 4
+wait 50
+shot big-penv-time.png
+tap EDIT
+expect page 1
+turn K1 -1
+turn K3 -2
+tap EDIT
+turn K1 -7
+expect chirp 0
+tap ENV
+expect page 3
+turn K1 3
+wait 50
+shot big-attack.png
+turn K3 -2
+wait 50
+shot big-sustain.png
+turn K1 -3
+turn K3 2
+# the ALGORITHM knob: to the filter page, cutoff lit
+turn ALGO -6
+expect page 12
+expect jaws 3
+wait 50
+shot big-cutoff.png
+turn K2 7
+expect reso 7
+wait 50
+shot big-reso.png
+turn K3 6
+expect fenv 6
+turn K4 4
+expect fdec 4
+wait 50
+shot big-fenv.png
+wav filter.wav
+key 12 down
+wait 400
+key 12 up
+wait 600
+wavstop
+tap LFO
+turn K1 4
+wait 50
+shot big-lfo.png
+turn K2 2
+wait 50
+shot big-lfo-depth.png
+tap FX
+turn K1 3
+wait 50
+shot big-delay.png
+turn K2 2
+wait 50
+shot big-delay-time.png
+tap ARP
+wait 50
+shot big-arp.png
+tap SEQ
+wait 50
+shot big-seq.png
+turn SELECT 1
+wait 50
+shot big-tempo.png
+tap OCT-
+wait 50
+shot big-octave.png
+# Little Croc: the ALGORITHM knob still shows the croc's jaws, not the filter page
+tap GLO
+turn K1 -1
+expect big 0
+turn ALGO 1
+expect page 0
